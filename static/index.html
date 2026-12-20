@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Shaadi Seating Solver</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          boxShadow: {
+            xs: '0 1px 2px 0 rgba(9, 9, 11, 0.04)',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F8F7F4;
+      color: #09090B;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .drawer-backdrop {
+      transition: opacity 180ms ease;
+    }
+    .drawer-panel {
+      transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #D4D4D8; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #A1A1AA; }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-zinc-900 selection:text-white">
+  <!-- Top Header (56px) -->
+  <header class="sticky top-0 z-30 h-14 bg-white/95 backdrop-blur-sm border-b border-zinc-200">
+    <div class="max-w-[1520px] h-full mx-auto px-4 sm:px-6 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="h-7 w-7 rounded-md bg-zinc-900 text-white flex items-center justify-center shrink-0">
+          <i data-lucide="layout-grid" class="w-4 h-4"></i>
+        </div>
+        <h1 class="text-sm font-semibold tracking-tight text-zinc-950 truncate">
+          Shaadi Seating Solver
+        </h1>
+        <span class="hidden sm:inline-block h-4 w-px bg-zinc-200"></span>
+        <span class="hidden sm:inline-block text-xs text-zinc-500 truncate">
+          Neuro-Symbolic Winter Wedding Optimizer
+        </span>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="statusBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+          OPTIMAL
+        </span>
+        <span id="headerVersion" class="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-zinc-100 text-zinc-700 border border-zinc-200">
+          v1
+        </span>
+        <button id="resetBtn" type="button"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100 transition disabled:opacity-50">
+          <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+          Reset Plan
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-[1520px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+    <!-- Compact KPI Strip -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div class="bg-white border border-zinc-200 rounded-xl px-4 py-3.5 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Total Guests Seated</span>
+          <i data-lucide="users" class="w-3.5 h-3.5 text-zinc-400"></i>
+        </div>
+        <div id="kpiGuests" class="mt-1.5 text-2xl font-semibold tracking-tight text-zinc-950 tabular-nums">-- / --</div>
+        <div id="kpiGuestsSub" class="mt-0.5 text-xs text-zinc-500">52 tables · 0 active conflicts</div>
+      </div>
+
+      <div class="bg-white border border-zinc-200 rounded-xl px-4 py-3.5 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Hard Violations</span>
+          <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i>
+        </div>
+        <div class="mt-1.5 flex items-center gap-2">
+          <span id="kpiViolations" class="text-2xl font-semibold tracking-tight text-emerald-700 tabular-nums">0</span>
+          <span id="kpiViolationsPill" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+            Valid
+          </span>
+        </div>
+        <div id="kpiViolationsSub" class="mt-0.5 text-xs text-zinc-500">Capacity, wheelchair &amp; conflicts</div>
+      </div>
+
+      <div class="bg-white border border-zinc-200 rounded-xl px-4 py-3.5 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Seniors in Warm Zones</span>
+          <i data-lucide="flame" class="w-3.5 h-3.5 text-amber-600"></i>
+        </div>
+        <div id="kpiWarmth" class="mt-1.5 text-2xl font-semibold tracking-tight text-zinc-950 tabular-nums">-- / --</div>
+        <div id="kpiWarmthSub" class="mt-0.5 text-xs text-zinc-500">--% warmth coverage</div>
+      </div>
+
+      <div class="bg-white border border-zinc-200 rounded-xl px-4 py-3.5 shadow-xs">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Last Solve &amp; Version</span>
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 text-zinc-400"></i>
+        </div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="kpiTime" class="text-2xl font-semibold tracking-tight text-zinc-950 tabular-nums">-- ms</span>
+          <span id="kpiVersion" class="text-xs font-mono font-medium px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200">v1</span>
+        </div>
+        <div class="mt-0.5 text-xs text-zinc-500">Google OR-Tools CP-SAT</div>
+      </div>
+    </section>
+
+    <!-- Main 2-Column Layout (Left 68% / Right 32%) -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <!-- Visual Floorplan -->
+      <div class="xl:col-span-8 bg-white border border-zinc-200 rounded-xl shadow-xs overflow-hidden">
+        <!-- Toolbar -->
+        <div class="px-4 py-3.5 border-b border-zinc-200 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-sm font-semibold text-zinc-950">Banquet Floorplan</h2>
+            <p class="text-xs text-zinc-500">Select any table to inspect guest assignments in the roster drawer.</p>
+          </div>
+
+          <!-- Segmented Control Tabs (Shadcn style) -->
+          <div class="inline-flex items-center p-0.5 rounded-lg bg-zinc-100 border border-zinc-200 text-xs" role="tablist">
+            <button data-zone="all" type="button"
+              class="zone-tab px-2.5 py-1 rounded-md font-medium bg-white text-zinc-950 shadow-xs transition">
+              All 52
+            </button>
+            <button data-zone="warm_indoor" type="button"
+              class="zone-tab px-2.5 py-1 rounded-md font-medium text-zinc-600 hover:text-zinc-950 transition">
+              Warm Indoor
+            </button>
+            <button data-zone="moderate" type="button"
+              class="zone-tab px-2.5 py-1 rounded-md font-medium text-zinc-600 hover:text-zinc-950 transition">
+              Moderate
+            </button>
+            <button data-zone="chilly_door" type="button"
+              class="zone-tab px-2.5 py-1 rounded-md font-medium text-zinc-600 hover:text-zinc-950 transition">
+              Chilly Door
+            </button>
+          </div>
+        </div>
+
+        <!-- Seat Dot Legend -->
+        <div class="px-4 py-2.5 bg-zinc-50/70 border-b border-zinc-200 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-zinc-600">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span>
+            Senior / Warmth
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="h-2.5 w-2.5 rounded-full bg-sky-600"></span>
+            Wheelchair
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="h-2.5 w-2.5 rounded-full bg-zinc-800"></span>
+            Adult / Child
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="h-2.5 w-2.5 rounded-full border border-dashed border-zinc-300 bg-white"></span>
+            Empty seat
+          </span>
+          <span class="inline-flex items-center gap-1.5 ml-auto text-zinc-500">
+            <i data-lucide="accessibility" class="w-3.5 h-3.5 text-sky-600"></i>
+            Accessible table
+          </span>
+        </div>
+
+        <!-- Floorplan Grid -->
+        <div id="hallMap" class="p-4 space-y-6">
+          <div class="py-16 text-center text-xs text-zinc-500">Loading seating plan...</div>
+        </div>
+      </div>
+
+      <!-- Chaos Agent Sidebar -->
+      <aside class="xl:col-span-4 space-y-4 xl:sticky xl:top-[76px]">
+        <!-- Input Panel -->
+        <div class="bg-white border border-zinc-200 rounded-xl shadow-xs p-4">
+          <div class="flex items-center justify-between mb-1">
+            <h2 class="text-sm font-semibold text-zinc-950 flex items-center gap-1.5">
+              <i data-lucide="terminal" class="w-4 h-4 text-zinc-500"></i>
+              Chaos Agent
+            </h2>
+            <span class="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 border border-zinc-200">
+              Strands @tool
+            </span>
+          </div>
+          <p class="text-xs text-zinc-500 mb-3">
+            Enter last-minute RSVPs or seating conflicts. The agent invokes structured tools and re-solves with minimal disruption.
+          </p>
+
+          <!-- Preset Prompt Chips -->
+          <div class="space-y-1.5 mb-3">
+            <div class="text-[10px] font-medium uppercase tracking-wider text-zinc-400">Quick Presets</div>
+            <button type="button" data-prompt="The Gupta family of 5 just RSVPed late with 1 senior and 1 wheelchair"
+              class="preset-btn w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#F4F4F5] hover:bg-zinc-200/75 text-left text-xs text-zinc-800 transition disabled:opacity-50">
+              <span class="truncate">Add Gupta Family (5, 1 senior, 1 wheelchair)</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-zinc-500 shrink-0"></i>
+            </button>
+            <button type="button" data-prompt="Keep Sharma Uncle away from Verma Uncle due to property dispute"
+              class="preset-btn w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#F4F4F5] hover:bg-zinc-200/75 text-left text-xs text-zinc-800 transition disabled:opacity-50">
+              <span class="truncate">Keep Sharma Uncle away from Verma Uncle</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-zinc-500 shrink-0"></i>
+            </button>
+            <button type="button" data-prompt="The Kapoor family of 4 just RSVPed late with 2 seniors"
+              class="preset-btn w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#F4F4F5] hover:bg-zinc-200/75 text-left text-xs text-zinc-800 transition disabled:opacity-50">
+              <span class="truncate">Add Kapoor Family (4, 2 seniors)</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-zinc-500 shrink-0"></i>
+            </button>
+          </div>
+
+          <form id="chaosForm" class="space-y-2.5">
+            <textarea id="chaosInput" rows="3"
+              placeholder="e.g., The Malhotra family of 5 just RSVPed late with 1 grandparent and 1 wheelchair"
+              class="w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs text-zinc-900 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 focus:border-zinc-400 resize-none"></textarea>
+            <button id="chaosSubmitBtn" type="submit"
+              class="w-full inline-flex items-center justify-center gap-2 py-2 px-3 rounded-lg bg-[#18181B] hover:bg-[#27272A] text-white text-xs font-medium transition disabled:opacity-50 disabled:cursor-not-allowed">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+              <span>Run Agent &amp; Re-Solve</span>
+            </button>
+          </form>
+        </div>
+
+        <!-- Execution Trace Panel (Developer Log Style) -->
+        <div class="bg-white border border-zinc-200 rounded-xl shadow-xs overflow-hidden">
+          <div class="px-4 py-2.5 border-b border-zinc-200 flex items-center justify-between">
+            <h3 class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Execution Trace</h3>
+            <span id="traceTime" class="text-[11px] font-mono text-zinc-400">idle</span>
+          </div>
+          <div class="p-4 bg-[#FAFAFA] space-y-3">
+            <p id="agentReply" class="text-xs text-zinc-700 leading-relaxed">
+              Initial 400-guest seating plan is loaded and optimal. Run a preset or submit a message above to inspect tool execution and re-solve metrics.
+            </p>
+            <div class="border-l border-zinc-200 pl-3 ml-1 space-y-2" id="agentTrace">
+              <div class="relative text-[12px] font-mono text-zinc-500 leading-snug">
+                <span class="absolute -left-[16.5px] top-1.5 h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-[#FAFAFA]"></span>
+                Ready — awaiting input
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Disruption Report -->
+        <div class="bg-white border border-zinc-200 rounded-xl shadow-xs p-4">
+          <div class="flex items-center justify-between mb-2.5">
+            <h3 class="text-[11px] font-medium uppercase tracking-wider text-zinc-500">Disruption Report</h3>
+            <span id="movesBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+              0 moved
+            </span>
+          </div>
+          <div id="movesList" class="text-xs text-zinc-500 max-h-44 overflow-y-auto space-y-1.5">
+            Zero disruption — no existing guests were moved.
+          </div>
+        </div>
+
+        <!-- Version History -->
+        <div class="bg-white border border-zinc-200 rounded-xl shadow-xs p-4">
+          <h3 class="text-[11px] font-medium uppercase tracking-wider text-zinc-500 mb-2.5">Version History</h3>
+          <ul id="historyList" class="space-y-1.5 text-[11px] text-zinc-600 max-h-36 overflow-y-auto font-mono"></ul>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <!-- Slide-Over Table Roster Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop fixed inset-0 z-40 bg-zinc-950/30 backdrop-blur-[1px] opacity-0 pointer-events-none"></div>
+  <aside id="tableDrawer" class="drawer-panel fixed top-0 right-0 z-50 h-full w-full max-w-md bg-white border-l border-zinc-200 shadow-xl translate-x-full flex flex-col">
+    <div class="px-5 py-4 border-b border-zinc-200 flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <span id="drawerTableId" class="font-mono text-xs font-semibold px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-800 border border-zinc-200">T01</span>
+          <h3 id="drawerTableName" class="text-sm font-semibold text-zinc-950 truncate">Table Name</h3>
+        </div>
+        <div id="drawerTableMeta" class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]"></div>
+      </div>
+      <button id="closeDrawerBtn" type="button" aria-label="Close drawer"
+        class="p-1.5 rounded-md text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 transition">
+        <i data-lucide="x" class="w-4 h-4"></i>
+      </button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto">
+      <table class="w-full text-left border-collapse">
+        <thead class="sticky top-0 bg-zinc-50 border-b border-zinc-200 text-[10px] font-medium uppercase tracking-wider text-zinc-500">
+          <tr>
+            <th class="px-5 py-2.5">Guest</th>
+            <th class="px-3 py-2.5">Family</th>
+            <th class="px-5 py-2.5 text-right">Tags</th>
+          </tr>
+        </thead>
+        <tbody id="drawerGuestRows" class="divide-y divide-zinc-100 text-xs"></tbody>
+      </table>
+      <div id="drawerEmpty" class="hidden py-12 text-center text-xs text-zinc-500">
+        No guests currently assigned to this table.
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    const ZONE_CONFIG = {
+      warm_indoor: {
+        label: "Warm Indoor",
+        sub: "Near heaters · priority for seniors and warmth-sensitive guests",
+        icon: "flame",
+        pill: "bg-amber-50 text-amber-800 border-amber-200",
+        iconColor: "text-amber-600",
+      },
+      moderate: {
+        label: "Moderate",
+        sub: "Central banquet hall with balanced airflow",
+        icon: "wind",
+        pill: "bg-zinc-100 text-zinc-700 border-zinc-200",
+        iconColor: "text-zinc-500",
+      },
+      chilly_door: {
+        label: "Chilly Door",
+        sub: "Near entrance and outdoor veranda breeze",
+        icon: "snowflake",
+        pill: "bg-sky-50 text-sky-800 border-sky-200",
+        iconColor: "text-sky-600",
+      },
+    };
+
+    let appState = null;
+    let activeZoneFilter = "all";
+    let changedTableIds = new Set();
+    let previousAssignments = null;
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function nowStamp() {
+      return new Date().toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    }
+
+    function computeChangedTables(prevMap, nextMap) {
+      const changed = new Set();
+      if (!prevMap || !nextMap) return changed;
+      const allIds = new Set([...Object.keys(prevMap), ...Object.keys(nextMap)]);
+      for (const gid of allIds) {
+        if (prevMap[gid] !== nextMap[gid]) {
+          if (prevMap[gid]) changed.add(prevMap[gid]);
+          if (nextMap[gid]) changed.add(nextMap[gid]);
+        }
+      }
+      return changed;
+    }
+
+    function renderSeatDots(seated, capacity) {
+      // Sort dots visually: wheelchair (sky), senior/warmth (amber), adult/child (zinc)
+      const sorted = [...seated].sort((a, b) => {
+        const rank = (g) => (g.needs_wheelchair ? 0 : g.age_group === "senior" || g.needs_warmth ? 1 : 2);
+        return rank(a) - rank(b);
+      });
+
+      const dots = [];
+      for (let i = 0; i < capacity; i++) {
+        if (i < sorted.length) {
+          const g = sorted[i];
+          if (g.needs_wheelchair) {
+            dots.push(`<span title="${escapeHtml(g.name)} (Wheelchair)" class="h-2.5 w-2.5 rounded-full bg-sky-600"></span>`);
+          } else if (g.age_group === "senior" || g.needs_warmth) {
+            dots.push(`<span title="${escapeHtml(g.name)} (Senior / Warmth)" class="h-2.5 w-2.5 rounded-full bg-amber-500"></span>`);
+          } else {
+            dots.push(`<span title="${escapeHtml(g.name)} (${escapeHtml(g.age_group)})" class="h-2.5 w-2.5 rounded-full bg-zinc-800"></span>`);
+          }
+        } else {
+          dots.push(`<span title="Empty seat" class="h-2.5 w-2.5 rounded-full border border-dashed border-zinc-300 bg-white"></span>`);
+        }
+      }
+      return `<div class="flex items-center gap-1.5 flex-wrap">${dots.join("")}</div>`;
+    }
+
+    function renderAll() {
+      if (!appState) return;
+      const { tables, guests, conflicts, result, version, history } = appState;
+      const assignments = result.assignments || {};
+
+      const guestsByTable = new Map();
+      tables.forEach((t) => guestsByTable.set(t.id, []));
+      guests.forEach((g) => {
+        const tid = assignments[g.id];
+        if (tid && guestsByTable.has(tid)) {
+          guestsByTable.get(tid).push(g);
+        }
+      });
+
+      const tableMap = new Map(tables.map((t) => [t.id, t]));
+      const totalSeats = tables.reduce((acc, t) => acc + t.capacity, 0);
+      const warmNeed = guests.filter((g) => g.age_group === "senior" || g.needs_warmth);
+      const warmPlaced = warmNeed.filter((g) => {
+        const tid = assignments[g.id];
+        return tid && tableMap.get(tid)?.zone === "warm_indoor";
+      }).length;
+      const warmPct = warmNeed.length ? Math.round((warmPlaced / warmNeed.length) * 100) : 100;
+
+      // KPIs
+      document.getElementById("kpiGuests").textContent = `${guests.length} / ${totalSeats}`;
+      document.getElementById("kpiGuestsSub").textContent = `${tables.length} tables · ${conflicts.length} active conflicts`;
+
+      const vEl = document.getElementById("kpiViolations");
+      const vPill = document.getElementById("kpiViolationsPill");
+      vEl.textContent = result.hard_violations;
+      if (result.hard_violations === 0) {
+        vEl.className = "text-2xl font-semibold tracking-tight text-emerald-700 tabular-nums";
+        vPill.className = "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
+        vPill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>Valid`;
+      } else {
+        vEl.className = "text-2xl font-semibold tracking-tight text-rose-700 tabular-nums";
+        vPill.className = "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200";
+        vPill.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-rose-500"></span>Conflict`;
+      }
+
+      document.getElementById("kpiWarmth").textContent = `${warmPlaced} / ${warmNeed.length}`;
+      document.getElementById("kpiWarmthSub").textContent = `${warmPct}% warmth coverage · score ${result.warmth_score}`;
+      document.getElementById("kpiTime").textContent = `${Math.round(result.solve_time_ms)} ms`;
+      document.getElementById("kpiVersion").textContent = `v${version}`;
+      document.getElementById("headerVersion").textContent = `v${version}`;
+
+      const statusBadge = document.getElementById("statusBadge");
+      statusBadge.className = result.hard_violations === 0
+        ? "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"
+        : "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-50 text-rose-700 border border-rose-200";
+      statusBadge.innerHTML = `<span class="h-1.5 w-1.5 rounded-full ${result.hard_violations === 0 ? "bg-emerald-500" : "bg-rose-500"}"></span>${escapeHtml(result.status)}`;
+
+      // Floorplan zones
+      const zonesToShow = activeZoneFilter === "all"
+        ? ["warm_indoor", "moderate", "chilly_door"]
+        : [activeZoneFilter];
+
+      let html = "";
+      for (const zone of zonesToShow) {
+        const cfg = ZONE_CONFIG[zone];
+        const zTables = tables.filter((t) => t.zone === zone);
+
+        html += `
+          <section>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-2">
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${cfg.pill}">
+                  <i data-lucide="${cfg.icon}" class="w-3 h-3 ${cfg.iconColor}"></i>
+                  ${cfg.label}
+                </span>
+                <span class="text-xs text-zinc-500 hidden sm:inline">${cfg.sub}</span>
+              </div>
+              <span class="text-[11px] font-mono text-zinc-400">${zTables.length} tables</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+        `;
+
+        for (const t of zTables) {
+          const seated = guestsByTable.get(t.id) || [];
+          const isChanged = changedTableIds.has(t.id);
+          const changedCls = isChanged
+            ? "ring-2 ring-zinc-900 border-zinc-900 bg-amber-50/30"
+            : "border-zinc-200 hover:border-zinc-400 bg-white";
+
+          html += `
+            <button type="button" onclick="openTableDrawer('${escapeHtml(t.id)}')"
+              class="group text-left rounded-lg border p-3 transition shadow-xs ${changedCls}">
+              <div class="flex items-center justify-between gap-1.5">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="font-mono text-[11px] font-semibold text-zinc-900">${escapeHtml(t.id)}</span>
+                  ${t.wheelchair_accessible ? '<i data-lucide="accessibility" class="w-3 h-3 text-sky-600 shrink-0" title="Wheelchair accessible"></i>' : ""}
+                </div>
+                <span class="font-mono text-[11px] text-zinc-500 tabular-nums">${seated.length}/${t.capacity}</span>
+              </div>
+              <div class="mt-0.5 text-xs font-medium text-zinc-700 group-hover:text-zinc-950 truncate" title="${escapeHtml(t.name)}">
+                ${escapeHtml(t.name)}
+              </div>
+              <div class="mt-2.5 flex items-center justify-between gap-1">
+                ${renderSeatDots(seated, t.capacity)}
+                ${isChanged ? '<span class="text-[9px] font-mono font-semibold uppercase tracking-wide px-1 py-0.5 rounded bg-zinc-900 text-white shrink-0">upd</span>' : ""}
+              </div>
+            </button>
+          `;
+        }
+
+        html += `</div></section>`;
+      }
+      document.getElementById("hallMap").innerHTML = html;
+
+      // Disruption Report
+      const moves = result.moves || [];
+      const movesBadge = document.getElementById("movesBadge");
+      movesBadge.textContent = `${moves.length} moved`;
+      movesBadge.className = moves.length === 0
+        ? "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-emerald-50 text-emerald-700 border border-emerald-200"
+        : "inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-mono font-medium bg-amber-50 text-amber-800 border border-amber-200";
+
+      const movesList = document.getElementById("movesList");
+      if (moves.length === 0) {
+        movesList.innerHTML = `<div class="text-zinc-500">Zero disruption — no existing guests were moved.</div>`;
+      } else {
+        movesList.innerHTML = moves.map((m) => `
+          <div class="flex items-center justify-between px-2.5 py-1.5 rounded-md bg-zinc-50 border border-zinc-200">
+            <span class="text-zinc-800 truncate">${escapeHtml(m.guest_name)}</span>
+            <span class="font-mono text-[11px] text-zinc-600 shrink-0 ml-2">${escapeHtml(m.from_table)} → ${escapeHtml(m.to_table)}</span>
+          </div>
+        `).join("");
+      }
+
+      // Version History
+      document.getElementById("historyList").innerHTML = (history || [])
+        .slice()
+        .reverse()
+        .map((entry) => `<li class="px-2.5 py-1.5 rounded-md bg-zinc-50 border border-zinc-200/80 leading-snug">${escapeHtml(entry)}</li>`)
+        .join("");
+
+      lucide.createIcons();
+    }
+
+    function openTableDrawer(tableId) {
+      if (!appState) return;
+      const table = appState.tables.find((t) => t.id === tableId);
+      if (!table) return;
+      const cfg = ZONE_CONFIG[table.zone];
+      const assignments = appState.result.assignments || {};
+      const seated = appState.guests.filter((g) => assignments[g.id] === tableId);
+
+      document.getElementById("drawerTableId").textContent = table.id;
+      document.getElementById("drawerTableName").textContent = table.name;
+      document.getElementById("drawerTableMeta").innerHTML = `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${cfg.pill}">
+          <i data-lucide="${cfg.icon}" class="w-3 h-3 ${cfg.iconColor}"></i>
+          ${cfg.label}
+        </span>
+        <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 border border-zinc-200 font-mono">
+          ${seated.length} / ${table.capacity} seats
+        </span>
+        ${table.wheelchair_accessible ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200"><i data-lucide="accessibility" class="w-3 h-3"></i>Accessible</span>` : ""}
+      `;
+
+      const tbody = document.getElementById("drawerGuestRows");
+      const empty = document.getElementById("drawerEmpty");
+      if (seated.length === 0) {
+        tbody.innerHTML = "";
+        empty.classList.remove("hidden");
+      } else {
+        empty.classList.add("hidden");
+        tbody.innerHTML = seated.map((g) => {
+          const tags = [];
+          if (g.age_group === "senior") {
+            tags.push(`<span class="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">Senior</span>`);
+          } else if (g.age_group === "child") {
+            tags.push(`<span class="px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 border border-zinc-200">Child</span>`);
+          }
+          if (g.needs_wheelchair) {
+            tags.push(`<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">WC</span>`);
+          }
+          if (g.vip) {
+            tags.push(`<span class="px-1.5 py-0.5 rounded bg-zinc-900 text-white">VIP</span>`);
+          }
+          return `
+            <tr class="hover:bg-zinc-50/80">
+              <td class="px-5 py-2.5">
+                <div class="font-medium text-zinc-900">${escapeHtml(g.name)}</div>
+                <div class="font-mono text-[10px] text-zinc-400">${escapeHtml(g.id)}</div>
+              </td>
+              <td class="px-3 py-2.5 font-mono text-[11px] text-zinc-500">${escapeHtml(g.family_id)}</td>
+              <td class="px-5 py-2.5 text-right">
+                <div class="inline-flex items-center justify-end gap-1 flex-wrap text-[10px] font-medium">
+                  ${tags.length ? tags.join("") : '<span class="text-zinc-400">—</span>'}
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      }
+
+      document.getElementById("drawerBackdrop").classList.remove("opacity-0", "pointer-events-none");
+      document.getElementById("tableDrawer").classList.remove("translate-x-full");
+      lucide.createIcons();
+    }
+
+    function closeTableDrawer() {
+      document.getElementById("drawerBackdrop").classList.add("opacity-0", "pointer-events-none");
+      document.getElementById("tableDrawer").classList.add("translate-x-full");
+    }
+
+    function renderTrace(reply, trace, statusLabel) {
+      document.getElementById("agentReply").textContent = reply;
+      document.getElementById("traceTime").textContent = statusLabel || nowStamp();
+      const traceEl = document.getElementById("agentTrace");
+      traceEl.innerHTML = (trace || []).map((step) => {
+        const lower = step.toLowerCase();
+        const dotColor = lower.includes("tool invoked")
+          ? "bg-amber-500"
+          : lower.includes("cp-sat") || lower.includes("re-solved")
+          ? "bg-emerald-500"
+          : "bg-zinc-400";
+        const textColor = lower.includes("tool invoked") ? "text-zinc-900 font-medium" : "text-zinc-600";
+        return `
+          <div class="relative text-[12px] font-mono leading-snug ${textColor}">
+            <span class="absolute -left-[16.5px] top-1.5 h-2 w-2 rounded-full ${dotColor} ring-2 ring-[#FAFAFA]"></span>
+            ${escapeHtml(step)}
+          </div>
+        `;
+      }).join("");
+    }
+
+    function setBusy(busy) {
+      const btn = document.getElementById("chaosSubmitBtn");
+      btn.disabled = busy;
+      btn.innerHTML = busy
+        ? `<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i><span>Solving...</span>`
+        : `<i data-lucide="sparkles" class="w-3.5 h-3.5"></i><span>Run Agent &amp; Re-Solve</span>`;
+      document.querySelectorAll(".preset-btn").forEach((b) => { b.disabled = busy; });
+      lucide.createIcons();
+    }
+
+    async function loadState() {
+      const res = await fetch("/api/state");
+      const data = await res.json();
+      appState = data;
+      previousAssignments = { ...(data.result.assignments || {}) };
+      changedTableIds = new Set();
+      renderAll();
+    }
+
+    async function sendChaos(message) {
+      if (!message || !message.trim()) return;
+      setBusy(true);
+      renderTrace(
+        "Running Strands Agent and OR-Tools CP-SAT solver...",
+        ["POST /api/chaos dispatched", "Awaiting tool execution and re-solve"],
+        "running"
+      );
+      try {
+        const res = await fetch("/api/chaos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: message.trim() }),
+        });
+        const data = await res.json();
+        const nextAssignments = data.result.assignments || {};
+        changedTableIds = computeChangedTables(previousAssignments, nextAssignments);
+        previousAssignments = { ...nextAssignments };
+        appState = {
+          tables: data.tables,
+          guests: data.guests,
+          conflicts: data.conflicts,
+          result: data.result,
+          version: data.version,
+          history: data.history,
+        };
+        renderTrace(data.reply, data.trace, `${Math.round(data.result.solve_time_ms)} ms · ${nowStamp()}`);
+        renderAll();
+      } catch (err) {
+        renderTrace("Request failed: " + err.message, ["Error communicating with backend"], "error");
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    async function resetPlan() {
+      const btn = document.getElementById("resetBtn");
+      btn.disabled = true;
+      try {
+        const res = await fetch("/api/reset", { method: "POST" });
+        const data = await res.json();
+        appState = data;
+        previousAssignments = { ...(data.result.assignments || {}) };
+        changedTableIds = new Set();
+        renderTrace(
+          "Reset complete. Restored the optimal 400-guest winter wedding plan.",
+          ["POST /api/reset completed", "Seed 42 restored (400 guests, 52 tables, 8 conflicts)"],
+          nowStamp()
+        );
+        renderAll();
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    document.getElementById("chaosForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("chaosInput");
+      const msg = input.value;
+      input.value = "";
+      sendChaos(msg);
+    });
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        sendChaos(btn.getAttribute("data-prompt"));
+      });
+    });
+
+    document.querySelectorAll(".zone-tab").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeZoneFilter = btn.getAttribute("data-zone");
+        document.querySelectorAll(".zone-tab").forEach((b) => {
+          const active = b.getAttribute("data-zone") === activeZoneFilter;
+          b.classList.toggle("bg-white", active);
+          b.classList.toggle("text-zinc-950", active);
+          b.classList.toggle("shadow-xs", active);
+          b.classList.toggle("text-zinc-600", !active);
+        });
+        renderAll();
+      });
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", resetPlan);
+    document.getElementById("closeDrawerBtn").addEventListener("click", closeTableDrawer);
+    document.getElementById("drawerBackdrop").addEventListener("click", closeTableDrawer);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeTableDrawer();
+    });
+
+    lucide.createIcons();
+    loadState();
+  </script>
+</body>
+</html>
